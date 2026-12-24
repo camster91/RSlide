@@ -320,7 +320,8 @@ function QATab({ s, me, send }: { s: NonNullable<ReturnType<typeof useRoom>["sta
     setRoom(id);
     store.set(`rs.room.${s.meta.code}`, id);
   };
-  const inRoom = rooms.length > 1 ? s.questions.filter((q) => q.room === roomId) : s.questions;
+  const reported = useMemo(() => new Set(me.reported), [me.reported]);
+  const inRoom = s.questions.filter((q) => (rooms.length < 2 || q.room === roomId) && !reported.has(q.id));
   // Your own questions that wait for approval stay at the top, so you can see they arrived.
   const sorted = sortQuestions(inRoom, sort);
   const questions = [...sorted.filter((q) => q.status === "pending"), ...sorted.filter((q) => q.status !== "pending")];
@@ -530,10 +531,22 @@ function AttendeeQuestion({ q, up, down, mine, downvotes, labels, canReply, myRe
         <QuestionMeta q={q} mine={mine} />
         <QuestionLabels q={q} labels={labels} />
         <Replies replies={q.replies} canDelete={(r) => myReplies.has(r.id)} onDelete={(r) => send({ type: "deleteReply", id: q.id, replyId: r.id })} />
-        {canReply && !replying && (
-          <button class="link-btn" style={{ marginTop: 8 }} onClick={() => setReplying(true)}>
-            {t("Reply")}
-          </button>
+        {!replying && !mine && (
+          <div class="row" style={{ marginTop: 8 }}>
+            {canReply && (
+              <button class="link-btn" onClick={() => setReplying(true)}>
+                {t("Reply")}
+              </button>
+            )}
+            <button
+              class="link-btn quiet"
+              onClick={() => {
+                if (confirm(t("Report this question to the host? You won't see it any more.")) && send({ type: "reportQuestion", id: q.id })) toast(t("Reported. The host can check it."));
+              }}
+            >
+              {t("Report")}
+            </button>
+          </div>
         )}
         {replying && (
           <form

@@ -135,6 +135,8 @@ type QuestionRow = {
   room: string;
   labels: string;
   dup_of: string | null;
+  /** People who reported it. -1 = the host checked it and it stays. */
+  reports: number;
 };
 
 type ReplyRow = { id: string; qid: string; text: string; name: string; pid: string; ts: number; official: number };
@@ -310,6 +312,10 @@ export class EventRoom extends DurableObject<Env> {
     this.sql.exec("CREATE TABLE IF NOT EXISTS vectors (qid TEXT PRIMARY KEY, room TEXT NOT NULL, vec BLOB NOT NULL)");
     // v0.7: quiz teams
     this.addColumn("participants", "team", "TEXT");
+    // v1.1: reported questions and blocked people
+    this.addColumn("questions", "reports", "INTEGER NOT NULL DEFAULT 0");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS reports (qid TEXT NOT NULL, pid TEXT NOT NULL, PRIMARY KEY (qid, pid))");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS blocked (pid TEXT PRIMARY KEY)");
   }
 
   private addColumn(table: string, column: string, def: string) {
@@ -1090,6 +1096,7 @@ export class EventRoom extends DurableObject<Env> {
 
   private requireJoined(pid: string, role: Role) {
     if (isStaff(role)) return;
+    if (this.sql.exec("SELECT pid FROM blocked WHERE pid = ?", pid).toArray().length) throw new UserError("The host has stopped you from taking part in this event");
     if (!this.hasJoined(this.participant(pid)))
       throw new UserError(this.ev!.settings.identity === "email" ? "Please enter your name and email to take part" : "Please enter your name to take part");
   }
@@ -1197,7 +1204,7 @@ export class EventRoom extends DurableObject<Env> {
         // Approval covers the submitted text, not any replacement the author
         // writes later. Staff can still edit their own questions directly.
         const status = !isStaff(role) && (ev.settings.moderation || (review && hit)) ? "pending" : q.status;
-        this.sql.exec("UPDATE questions SET text = ?, edited = 1, status = ?, dup_of = NULL WHERE id = ?", review ? raw : text, status, q.id);
+        this.sql.exec("UPDATE questions SET text = ?, edited = 1, status = ?, dup_of = NULL, reports = 0 WHERE id = ?", review ? raw : text, status, q.id);
         this.sql.exec("DELETE FROM vectors WHERE qid = ?", q.id);
         this.prints.delete(q.id);
         this.checkDuplicate(q.id, raw, q.room);
@@ -1207,6 +1214,23 @@ export class EventRoom extends DurableObject<Env> {
       case "withdraw": {
         const q = this.ownQuestion(msg.id, pid);
         this.removeQuestion(q.id);
+        this.touchMe(pid);
+        return true;
+      }
+      case "reportQuestion": {
+        this.requireJoined(pid, role);
+        if (!this.votesLimit.take(pid)) throw new UserError("Too many clicks — slow down a little");
+        const id = String(msg.id);
+        const q = this.sql.exec<QuestionRow>("SELECT * FROM questions WHERE id = ?", id).toArray()[0];
+        if (!q || q.pid === pid || q.status === "pending" || q.status === "archived") return true;
+        const first = this.sql.exec("INSERT OR IGNORE INTO reports (qid, pid) VALUES (?,?) RETURNING qid", id, pid).toArray().length > 0;
+        if (first && q.reports >= 0) {
+          const n = q.reports + 1;
+          // Enough people think it isn't OK: take it down until the host has looked.
+          const hide = n >= LIMITS.reportsToHide && q.status === "live";
+          this.sql.exec("UPDATE questions SET reports = ?, status = ?, highlighted = ? WHERE id = ?", n, hide ? "pending" : q.status, hide ? 0 : q.highlighted, id);
+          this.touchQ(id);
+        }
         this.touchMe(pid);
         return true;
       }
@@ -1331,6 +1355,7 @@ export class EventRoom extends DurableObject<Env> {
   private removeQuestion(id: string) {
     for (const r of this.sql.exec<{ pid: string }>("DELETE FROM replies WHERE qid = ? RETURNING pid", id)) this.dirtyMe.add(r.pid);
     this.sql.exec("DELETE FROM votes WHERE qid = ?", id);
+    this.sql.exec("DELETE FROM reports WHERE qid = ?", id);
     this.sql.exec("DELETE FROM questions WHERE id = ?", id);
     this.sql.exec("DELETE FROM vectors WHERE qid = ?", id);
     this.prints.delete(id);
@@ -1422,7 +1447,7 @@ export class EventRoom extends DurableObject<Env> {
   private handleModeration(msg: ClientMsg): boolean {
     switch (msg.type) {
       case "approve":
-        this.sql.exec("UPDATE questions SET status = 'live' WHERE id = ? AND status = 'pending'", msg.id);
+        this.sql.exec("UPDATE questions SET status = 'live', reports = CASE WHEN reports > 0 THEN -1 ELSE reports END WHERE id = ? AND status = 'pending'", msg.id);
         this.touchQ(msg.id);
         return true;
       case "answer":
@@ -1433,6 +1458,8 @@ export class EventRoom extends DurableObject<Env> {
         this.touchQ(msg.id);
         return true;
       case "archive":
+        // Restoring a blocked person's question lets them take part again.
+        this.sql.exec("DELETE FROM blocked WHERE pid = (SELECT pid FROM questions WHERE id = ? AND status = 'archived')", msg.id);
         this.sql.exec("UPDATE questions SET status = CASE status WHEN 'archived' THEN 'live' ELSE 'archived' END, highlighted = 0 WHERE id = ?", msg.id);
         this.touchQ(msg.id);
         return true;
@@ -1465,6 +1492,19 @@ export class EventRoom extends DurableObject<Env> {
         return true;
       case "mergeQuestion":
         this.mergeQuestion(String(msg.id), String(msg.into));
+        return true;
+      case "blockAuthor": {
+        const q = this.sql.exec<{ pid: string }>("SELECT pid FROM questions WHERE id = ?", msg.id).toArray()[0];
+        if (!q) return true;
+        this.sql.exec("INSERT OR IGNORE INTO blocked (pid) VALUES (?)", q.pid);
+        for (const r of this.sql.exec<{ id: string }>("UPDATE questions SET status = 'archived', highlighted = 0 WHERE pid = ? RETURNING id", q.pid)) this.touchQ(r.id);
+        for (const r of this.sql.exec<{ qid: string }>("DELETE FROM replies WHERE pid = ? AND official = 0 RETURNING qid", q.pid)) this.touchQ(r.qid);
+        this.touchMe(q.pid);
+        return true;
+      }
+      case "keepQuestion":
+        this.sql.exec("UPDATE questions SET reports = -1 WHERE id = ?", msg.id);
+        this.touchQ(msg.id);
         return true;
       case "notDuplicate":
         this.sql.exec("UPDATE questions SET dup_of = NULL WHERE id = ?", msg.id);
@@ -1590,6 +1630,7 @@ export class EventRoom extends DurableObject<Env> {
           this.dirtyQ.delete(r.id);
         }
         this.sql.exec("DELETE FROM votes");
+        this.sql.exec("DELETE FROM reports");
         this.sql.exec("DELETE FROM replies");
         this.sql.exec("DELETE FROM vectors");
         this.prints.clear();
@@ -1807,6 +1848,7 @@ export class EventRoom extends DurableObject<Env> {
       labels: JSON.parse(r.labels || "[]"),
       replies: hide ? replies.map((x) => (x.official ? x : { ...x, name: "" })) : replies,
       ...(r.dup_of && isStaff(role) ? { dupOf: r.dup_of } : {}),
+      ...(r.reports > 0 && isStaff(role) ? { reports: r.reports } : {}),
     };
   }
 
@@ -1922,6 +1964,7 @@ export class EventRoom extends DurableObject<Env> {
       downs,
       questions: this.sql.exec<{ id: string }>("SELECT id FROM questions WHERE pid = ?", pid).toArray().map((r) => r.id),
       replies: this.sql.exec<{ id: string }>("SELECT id FROM replies WHERE pid = ?", pid).toArray().map((r) => r.id),
+      reported: this.sql.exec<{ qid: string }>("SELECT qid FROM reports WHERE pid = ?", pid).toArray().map((r) => r.qid),
       responses,
       quiz,
       team: this.ev?.teams.length ? (this.teamOf(pid) ?? null) : null,

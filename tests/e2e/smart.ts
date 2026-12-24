@@ -128,6 +128,24 @@ const frameHeaders = await fetch(`${BASE}/e/${ev.code}?embed=1`);
 const xfo = frameHeaders.headers.get("x-frame-options");
 ok(!xfo || !/deny|sameorigin/i.test(xfo), "attendee page can be framed by other sites");
 
+// ----- reporting -----
+a.send({ type: "ask", text: "Something that isn't OK to post here" });
+ok(await b.until(() => b.snap.questions.some((q) => q.text.startsWith("Something that isn't"))), "a new question reaches everyone");
+const bad = b.snap.questions.find((q) => q.text.startsWith("Something that isn't"))!.id;
+b.send({ type: "reportQuestion", id: bad });
+b.send({ type: "reportQuestion", id: bad });
+ok(await host.until(() => host.snap.questions.find((q) => q.id === bad)?.reports === 1), "the host sees one report per person");
+ok(await b.until(() => !!b.state.me?.reported?.includes(bad)), "the reporter's screen knows to hide it");
+ok(c.snap.questions.find((q) => q.id === bad)?.reports === undefined, "attendees never see report counts");
+host.send({ type: "keepQuestion", id: bad });
+ok(await host.until(() => host.snap.questions.find((q) => q.id === bad)?.reports === undefined), "the host can keep a reported question");
+host.send({ type: "blockAuthor", id: bad });
+ok(await c.until(() => !c.snap.questions.some((q) => q.id === bad)), "blocking a person takes down their questions");
+a.send({ type: "ask", text: "Can I still post?" });
+ok(await a.until(() => a.errors.some((e) => /stopped you/.test(e))), "a blocked person can't post");
+host.send({ type: "archive", id: bad });
+ok(await c.until(() => c.snap.questions.some((q) => q.id === bad)), "restoring a question lets them back in");
+
 for (const x of [host, a, b, c, mod]) x.close();
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASSED");
 process.exit(fails ? 1 : 0);

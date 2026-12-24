@@ -1447,6 +1447,18 @@ function HostQuestion({ q, act, send, labels, rooms, original }: {
         )}
         <div class="text">{q.text}</div>
         <QuestionMeta q={q} />
+        {!!q.reports && (
+          <div class="dup-hint" role="note">
+            <span class="dup-title">{t("Reported by {n}", { n: plural(q.reports, "person") })}</span>
+            {q.status !== "pending" && (
+              <div class="row">
+                <button class="btn sm quiet" onClick={() => send({ type: "keepQuestion", id: q.id })}>
+                  {t("Keep it")}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         {original && (
           <div class="dup-hint" role="note">
             <span class="dup-title">
@@ -1530,6 +1542,11 @@ function HostQuestion({ q, act, send, labels, rooms, original }: {
               </label>
             )}
             <button onClick={() => act("archive", q.id)}>{q.status === "archived" ? t("Restore") : t("Archive")}</button>
+            {q.status !== "archived" && (
+              <button class="danger" onClick={() => confirm(t("Block this person? Everything they posted is taken down and they can't take part. Restore one of their questions to let them back in.")) && send({ type: "blockAuthor", id: q.id })}>
+                {t("Block this person")}
+              </button>
+            )}
             <button class="danger" onClick={() => act("deleteQuestion", q.id)}>
               {t("Delete")}
             </button>

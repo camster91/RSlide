@@ -42,6 +42,7 @@ It works in English, French and Spanish. You need a Cloudflare account to set it
 - **Repeat-question hints**: similar questions are flagged, and one click merges them (votes and replies move over). Optional AI help catches repeats worded differently or in another language
 - **Phone remote** (`/remote/CODE`): scan a QR code and run polls and pick questions from the stage
 - A separate **moderator link** for helpers who handle questions but can't touch polls or settings
+- **Report button**: anyone can report a question. After 3 reports it hides until the host has looked, and the host can block the person
 - Word filter (hide bad words, or send them to review) with your own word list; hide names from the audience
 - Open and close questions on a schedule; delete the whole event automatically on a set date
 - Start from 7 ready-made templates (class check-in, all-hands, retro, feedback, icebreakers, trivia, brainstorm) or copy one of your own events

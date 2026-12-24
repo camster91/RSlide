@@ -120,3 +120,61 @@ test('removing from a free workspace does not mutate any event plan', async t =>
   assert.equal((await remove('MINE')).status, 200);
   assert.deepEqual(effects, []);
 });
+
+function reportFixture(t) {
+  const room = questionFixture(t, { moderation: false });
+  room.votesLimit = { take: () => true };
+  room.dirtyMe = new Set();
+  room.hasJoined = () => true;
+  room.handleModeration({ type: 'approve', id: 'q1' });
+  room.report = pid => room.handleAudience({ type: 'reportQuestion', id: 'q1' }, pid, 'attendee');
+  room.q = () => room.sql.exec('SELECT * FROM questions WHERE id = ?', 'q1').one();
+  return room;
+}
+
+test('one person can only report a question once, and authors cannot report their own', t => {
+  const room = reportFixture(t);
+  room.report('p1');
+  room.report('p1');
+  room.report('author');
+  assert.equal(room.q().reports, 1);
+  assert.equal(room.q().status, 'live');
+});
+
+test('three reports send a question back to review, and approving it settles the reports', t => {
+  const room = reportFixture(t);
+  for (const pid of ['p1', 'p2', 'p3']) room.report(pid);
+  assert.equal(room.q().status, 'pending');
+  assert.equal(room.questionVisible(room.q(), 'attendee', 'p4'), false);
+  room.handleModeration({ type: 'approve', id: 'q1' });
+  for (const pid of ['p4', 'p5', 'p6']) room.report(pid);
+  assert.equal(room.q().status, 'live');
+  assert.equal(room.q().reports, -1);
+});
+
+test('a question the host keeps stays up, but new text can be reported again', t => {
+  const room = reportFixture(t);
+  room.report('p1');
+  room.handleModeration({ type: 'keepQuestion', id: 'q1' });
+  room.report('p2');
+  assert.equal(room.q().reports, -1);
+  assert.equal(edit(room).reports, 0);
+  room.report('p3');
+  assert.equal(room.q().reports, 1);
+});
+
+test('blocking a person takes down their posts and stops new ones until a question is restored', t => {
+  const room = reportFixture(t);
+  const ask = () => room.requireJoined('author', 'attendee');
+  room.sql.exec("INSERT INTO replies(id,qid,text,pid,ts,official) VALUES(?,?,?,?,?,?)", 'r1', 'q1', 'Mine', 'author', 1, 0);
+  room.sql.exec("INSERT INTO replies(id,qid,text,pid,ts,official) VALUES(?,?,?,?,?,?)", 'r2', 'q1', 'Theirs', 'p1', 1, 0);
+  assert.doesNotThrow(ask);
+  room.handleModeration({ type: 'blockAuthor', id: 'q1' });
+  assert.equal(room.q().status, 'archived');
+  assert.deepEqual(room.sql.exec('SELECT id FROM replies').toArray().map(r => r.id), ['r2']);
+  assert.throws(ask, /stopped you from taking part/);
+  assert.doesNotThrow(() => room.requireJoined('p1', 'attendee'));
+  room.handleModeration({ type: 'archive', id: 'q1' });
+  assert.equal(room.q().status, 'live');
+  assert.doesNotThrow(ask);
+});
