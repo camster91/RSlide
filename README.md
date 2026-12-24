@@ -1,21 +1,25 @@
 # RSlide
 
-**Open-source live Q&A and polling.** A self-hosted alternative to tools like Slido, for classes, meetings, conferences and town halls.
+Take live questions and run polls in a class, meeting or event. People join on their phone with a short code or a QR code, and they don't need an account.
+
+It does the same job as Slido, but it's free, open source and runs on your own Cloudflare account.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/camster91/RSlide)
 [![CI](https://github.com/camster91/RSlide/actions/workflows/ci.yml/badge.svg)](https://github.com/camster91/RSlide/actions/workflows/ci.yml)
 
-- No accounts for attendees — join with a short code, a link or a QR code
-- Real-time updates over WebSockets, tested with 2,000 attendees in one event
-- Runs on Cloudflare Workers + Durable Objects: one tiny "room" per event, no database server to manage
-- Small and fast: the attendee app is under 20 KB zipped
-- Easy to white-label: one config file, plus brand colours and fonts per event or per team
-- Installable on phones and computers (it's a web app: no app store needed)
-- **iPhone and Android apps** (optional) with QR scanning to join, app links and haptics: see [docs/MOBILE.md](docs/MOBILE.md)
+## What you can do with it
+
+- **Questions:** people ask, and vote for the questions they want answered. You can check each one before it shows.
+- **Polls and quizzes:** 11 kinds, including multiple choice, word cloud, rating and team quizzes with a leaderboard.
+- **Big screen:** show the join code and live results on a projector.
+- **Slides:** add live results to PowerPoint, or show polls over Google Slides.
+- **After the event:** export the questions and answers to Excel or CSV.
+
+It works in English, French and Spanish. You need a Cloudflare account to set it up, and the free plan works. It has been tested with 2,000 simulated people in one event.
 
 > RSlide is an independent project. It is not affiliated with or endorsed by Slido or Cisco.
 
-## Features
+## Every feature
 
 **Attendees** — `/e/CODE` (no account, ever)
 - Ask questions, named or anonymous; upvote (and optionally downvote) others
