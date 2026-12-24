@@ -59,6 +59,8 @@ export const LIMITS = {
   importPolls: 30,
   summary: 2000,
   pasteText: 8000,
+  /** This many people reporting a question sends it back to the host for review. */
+  reportsToHide: 3,
 } as const;
 
 export interface Settings {
@@ -210,6 +212,8 @@ export interface Question {
   replies: Reply[];
   /** Only sent to hosts and moderators: an earlier question this one probably repeats. */
   dupOf?: string;
+  /** Only sent to hosts and moderators: how many people reported it. */
+  reports?: number;
 }
 
 export interface Range {
@@ -318,6 +322,8 @@ export interface Me {
   questions: string[];
   /** IDs of replies this person wrote. */
   replies: string[];
+  /** IDs of questions this person reported. They no longer see them. */
+  reported?: string[];
   responses: Record<string, ResponseValue>;
   quiz: { points: number; rank: number; players: number; last: number | null } | null;
   /** The quiz team this person is on. */
@@ -393,6 +399,8 @@ export type ClientMsg =
   | { type: "vote"; id: string; dir?: 1 | -1 }
   | { type: "editQuestion"; id: string; text: string }
   | { type: "withdraw"; id: string }
+  /** Tell the host a question isn't OK. It also disappears for the person who reports it. */
+  | { type: "reportQuestion"; id: string }
   | { type: "respond"; pollId: string; value: ResponseValue }
   | { type: "react"; emoji: Reaction }
   /** Join a quiz team. "auto" picks the team with the fewest people. */
@@ -404,6 +412,10 @@ export type ClientMsg =
   /** Fold question `id` into `into`: votes and replies move over, `id` is removed. */
   | { type: "mergeQuestion"; id: string; into: string }
   | { type: "notDuplicate"; id: string }
+  /** The host checked a reported question and it can stay. Later reports are ignored. */
+  | { type: "keepQuestion"; id: string }
+  /** Stop the person who asked this from taking part, and take down what they posted. Restoring one of their questions undoes it. */
+  | { type: "blockAuthor"; id: string }
   // host only
   | { type: "setTitle"; title: string }
   | { type: "setLabels"; labels: { id?: string; name: string; color: LabelColor }[] }

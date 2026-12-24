@@ -59,6 +59,18 @@ Both review the app before it goes live (usually 1–3 days).
 
 > Apple sometimes rejects apps that are "just a website". The app's QR scanning, app links, haptics, share sheet and offline screen are there to help. In the review notes, mention that attendees scan a QR code at live events to join and vote, and give the reviewer a test event code.
 
+Apple also asks for these in any app where people see each other's posts (rule 1.2). RSlide has them, so say so in the review notes:
+
+| Apple asks for | In RSlide |
+| --- | --- |
+| A way to filter bad words | Event settings → word filter, or review questions first |
+| A way to report a post | **Report** under each question |
+| Quick action on reports | The post hides for the person who reports it. After 3 reports it hides for everyone until the host has looked |
+| A way to block people | **Block this person**, under a question's More menu on the host page |
+| Contact details | Your site's `/privacy` and `/terms` pages |
+
+Leave paid plans (Stripe) off on a site used by the iPhone app. Apple doesn't allow an "Upgrade" button that pays outside the App Store in most countries.
+
 ## 6. App links (optional, recommended)
 
 So that tapping `https://your-site/e/CODE` opens the app, set these on your Worker (in `wrangler.jsonc` vars or the dashboard), then redeploy:
@@ -93,4 +105,16 @@ The site then serves `/.well-known/assetlinks.json` and `/.well-known/apple-app-
 
 **Privacy:** link your site's `/privacy` page. For the store privacy forms: the app collects what people type into events (questions, answers, and a name or email only if the host asks), linked to a random device ID, not used for tracking or ads.
 
-**Screenshots:** take them from the app or a phone-size browser window: the home screen with Scan QR code, a live poll, the Q&A list, a quiz result, the leaderboard.
+**Keywords (Apple, 100 characters):** `poll,quiz,live,questions,vote,event,class,meeting,audience,word cloud,survey,trivia`
+
+**Notes for the reviewer:** "RSlide is for live events. Type the event code below on the home screen to join. No account is needed. The event has a question list, a poll and a quiz. Scanning a QR code needs the camera; typing the code does the same. Everything is free."
+
+**Screenshots, in this order:** the home screen with Scan QR code, a live poll, the Q&A list, a quiz result, the leaderboard. Use a made-up event and made-up names.
+
+| Store | Size (portrait) | How many |
+| --- | --- | --- |
+| Apple, iPhone | 1206 × 2622 or 1179 × 2556 | 1 to 10 |
+| Apple, iPad 13 inch | 2064 × 2752 or 2048 × 2732 | 1 to 10 |
+| Google, phone | 1080 × 1920 | 2 to 8 (4 or more is better) |
+
+**Google Play pictures:** `mobile/assets/store/play-icon-512.png` and `play-feature-1024x500.png` are ready to upload.
